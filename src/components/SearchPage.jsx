@@ -6,6 +6,9 @@ const SearchPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [mode, setMode] = useState('semantic');
+  const [useMesh, setUseMesh] = useState(true);
+  const [expandedIds, setExpandedIds] = useState(new Set());
   const [filters, setFilters] = useState({
     year: '',
     journal: '',
@@ -17,46 +20,54 @@ const SearchPage = () => {
     if (!searchQuery.trim()) return;
     
     setIsLoading(true);
-    // TODO: Implement actual search functionality
-    // For now, we'll simulate a search
-    setTimeout(() => {
-      setSearchResults([
-        {
-          id: 1,
-          title: "Machine Learning Applications in Medical Research: A Comprehensive Review",
-          authors: "Smith, J., Johnson, A., Williams, B., Chen, L.",
-          journal: "Nature Medicine",
-          year: 2023,
-          abstract: "This comprehensive review explores the transformative impact of machine learning algorithms in medical research, covering diagnostic imaging, drug discovery, and personalized medicine. We analyze over 500 recent studies and identify key trends, challenges, and future directions in AI-driven healthcare research.",
-          relevanceScore: 0.95,
-          citations: 1247,
-          doi: "10.1038/s41591-023-01945-2"
+    try {
+      const resp = await fetch('http://localhost:8000/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
         },
-        {
-          id: 2,
-          title: "Deep Learning for Drug Discovery: Recent Advances and Applications",
-          authors: "Brown, C., Davis, D., Miller, E., Wilson, F.",
-          journal: "Science",
-          year: 2023,
-          abstract: "Recent advances in deep learning have revolutionized drug discovery processes, enabling more efficient identification of potential therapeutic compounds. This study presents novel neural network architectures specifically designed for molecular property prediction and drug-target interaction modeling.",
-          relevanceScore: 0.87,
-          citations: 892,
-          doi: "10.1126/science.abc1234"
-        },
-        {
-          id: 3,
-          title: "Semantic Search in Biomedical Literature: A Systematic Approach",
-          authors: "Garcia, M., Lee, S., Thompson, R., Anderson, K.",
-          journal: "Journal of Biomedical Informatics",
-          year: 2023,
-          abstract: "We present a novel semantic search framework for biomedical literature that leverages natural language processing and knowledge graphs to improve search precision and recall. Our approach demonstrates significant improvements over traditional keyword-based search methods.",
-          relevanceScore: 0.82,
-          citations: 456,
-          doi: "10.1016/j.jbi.2023.104567"
-        }
-      ]);
+        body: JSON.stringify({
+          query: searchQuery,
+          mode: mode,
+          use_mesh: useMesh,
+          max_results: 25,
+          retmax: 200
+        })
+      });
+
+      if (!resp.ok) {
+        console.error('Search failed', resp.status);
+        setSearchResults([]);
+      } else {
+        const data = await resp.json();
+        // Support both old (array) and new (object with results) shapes
+        const list = Array.isArray(data) ? data : (data?.results || []);
+        // Map backend response to UI
+        const mapped = (list || []).map((item, idx) => ({
+          id: idx + 1,
+          title: item.record?.title || '',
+          authors: item.record?.authors || '',
+          journal: item.record?.journal || '',
+          year: item.record?.year || '',
+          abstract: item.record?.abstract || '',
+          relevanceScore: item.score || 0,
+          mesh_terms: item.record?.mesh_terms || [],
+          url_full_text: item.record?.url_full_text || null,
+          url_pubmed: item.record?.url_pubmed || null
+        }));
+        setSearchResults(mapped);
+        // Store meta (optional): attach to window for now to avoid state sprawl
+        window.__searchMeta = {
+          total_results: data?.total_results,
+          results_range: data?.results_range,
+        };
+      }
+    } catch (err) {
+      console.error('Network error', err);
+      setSearchResults([]);
+    } finally {
       setIsLoading(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -106,7 +117,7 @@ const SearchPage = () => {
                 Research Query
               </label>
               <div className="relative">
-                <FaSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-lg" />
+                {/* <FaSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-lg" /> */}
                 <input
                   type="text"
                   id="search"
@@ -173,6 +184,35 @@ const SearchPage = () => {
                 </select>
               </div>
             </div>
+
+            {/* Search Mode and MeSH */}
+            <div className="grid md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Search Mode
+                </label>
+                <select 
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                  className="input-modern"
+                >
+                  <option value="semantic">Semantic</option>
+                  <option value="broad">Broad</option>
+                  <option value="exactTitle">Exact Title</option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <label className="inline-flex items-center space-x-2">
+                  <input 
+                    type="checkbox" 
+                    className="form-checkbox h-5 w-5 text-blue-600" 
+                    checked={useMesh} 
+                    onChange={(e) => setUseMesh(e.target.checked)}
+                  />
+                  <span className="text-sm font-semibold text-gray-700">Use MeSH boost</span>
+                </label>
+              </div>
+            </div>
             
             <button
               type="submit"
@@ -203,7 +243,8 @@ const SearchPage = () => {
               </h2>
               <div className="flex items-center space-x-4">
                 <span className="text-sm text-gray-600">
-                  {searchResults.length} papers found
+                  {window.__searchMeta?.total_results ?? searchResults.length} papers found
+                  {window.__searchMeta?.results_range ? ` (showing ${window.__searchMeta.results_range})` : ''}
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-sm text-gray-600">Sort by:</span>
@@ -239,19 +280,38 @@ const SearchPage = () => {
                     <span className="bg-gradient-to-r from-green-500 to-green-600 text-white text-sm font-semibold px-3 py-1 rounded-full">
                       {Math.round(result.relevanceScore * 100)}% match
                     </span>
-                    <span className="text-xs text-gray-500">DOI: {result.doi}</span>
+                  {result.mesh_terms && result.mesh_terms.length > 0 && (
+                    <span className="text-xs text-gray-500">MeSH: {result.mesh_terms.slice(0,4).join(', ')}</span>
+                  )}
                   </div>
                 </div>
                 
-                <p className="text-gray-700 leading-relaxed mb-6">
+                <p
+                  className="text-gray-700 leading-relaxed mb-6"
+                  style={expandedIds.has(result.id) ? {} : {
+                    display: '-webkit-box',
+                    WebkitLineClamp: 4,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden'
+                  }}
+                >
                   {result.abstract}
                 </p>
                 
                 <div className="flex items-center justify-between pt-4 border-t border-gray-100">
                   <div className="flex items-center space-x-4">
-                    <button className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200">
+                    <button
+                      onClick={() => {
+                        setExpandedIds(prev => {
+                          const next = new Set(prev);
+                          if (next.has(result.id)) next.delete(result.id); else next.add(result.id);
+                          return next;
+                        });
+                      }}
+                      className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
+                    >
                       <FaBookOpen />
-                      <span>Read Full Text</span>
+                      <span>{expandedIds.has(result.id) ? 'Show Less' : 'Read Full Text'}</span>
                     </button>
                     <button className="flex items-center space-x-2 text-gray-600 hover:text-gray-800 font-medium transition-colors duration-200">
                       <FaDownload />
@@ -262,7 +322,15 @@ const SearchPage = () => {
                       <span>Save to Library</span>
                     </button>
                   </div>
-                  <button className="flex items-center space-x-2 text-gray-500 hover:text-gray-700 font-medium transition-colors duration-200">
+                  <button
+                    onClick={() => {
+                      if (result.url_pubmed) {
+                        window.open(result.url_pubmed, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
+                    className="flex items-center space-x-2 text-gray-500 hover:text-gray-700 font-medium transition-colors duration-200 disabled:opacity-50"
+                    disabled={!result.url_pubmed}
+                  >
                     <FaExternalLinkAlt />
                     <span>View on PubMed</span>
                   </button>

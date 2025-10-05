@@ -1,5 +1,57 @@
 # React + Vite
 
+## Backend (FastAPI)
+
+1) Create and activate a virtual environment (optional but recommended).
+
+2) Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+3) Run the backend server:
+
+```bash
+uvicorn main:app --reload
+```
+
+The backend will start at `http://localhost:8000`. Health check at `GET /health`.
+
+Search endpoint: `POST /search`
+
+Request JSON body example:
+
+```json
+{
+  "query": "cancer immunotherapy",
+  "mode": "semantic",
+  "use_mesh": true,
+  "max_results": 10,
+  "retmax": 100
+}
+```
+
+Response shape:
+
+```json
+[
+  {
+    "score": 0.87,
+    "record": {
+      "title": "...",
+      "authors": "...",
+      "journal": "...",
+      "year": 2023,
+      "abstract": "...",
+      "mesh_terms": ["..."]
+    }
+  }
+]
+```
+
+Make sure your frontend origin is allowed by CORS. Default allowed origins include `http://localhost:5173`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

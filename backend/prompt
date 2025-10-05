@@ -1,0 +1,29 @@
+Edit the FastAPI main.py backend for PubMed semantic search with the following improvements:
+
+Ensure that if I search for a term like "cancer", the search also includes papers that have the corresponding MeSH term (e.g., "Neoplasms") even if "cancer" is not in the title or abstract.
+
+Update esearch_pubmed to expand the query automatically with MeSH terms. For example, "cancer" should be converted to "cancer[Title/Abstract] OR Neoplasms[MeSH Terms]".
+
+Increase the number of fetched IDs from PubMed to at least 200 so semantic ranking has enough papers to work with.
+
+Boost MeSH matches more significantly in semantic ranking (e.g., add +0.3 to the score if query matches MeSH).
+
+Ensure that the API returns the number of results specified by max_results in the request.
+
+Make sure pydantic uses pattern instead of the deprecated regex in SearchRequest.
+
+Keep all existing functionality like:
+
+Semantic ranking with sentence-transformers
+
+JSON response with score and record
+
+Handling of broad and exactTitle modes
+
+CORS setup
+
+Fix any issues that might prevent papers with only MeSH matches or papers matching the query from being included in results.
+
+If you want, I can also write the fully updated main.py code myself following this prompt, so you can just replace your existing file and run it.
+
+Do you want me to do that?

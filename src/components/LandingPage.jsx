@@ -31,8 +31,7 @@ const LandingPage = () => {
               <br />Research
             </h1>
             <p className="text-xl md:text-2xl text-gray-600 leading-relaxed mb-12 max-w-4xl mx-auto">
-              Discover biomedical literature with AI-powered semantic understanding. 
-              Go beyond keyword matching to find the most relevant research papers for your work.
+            Explore PubMed research papers with AI-powered semantic search. Our system understands both keywords and MeSH terms to deliver the most relevant articles for your query.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
               <Link
